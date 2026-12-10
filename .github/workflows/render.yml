@@ -1,0 +1,73 @@
+name: Render Manim
+
+on:
+  workflow_dispatch:
+    inputs:
+      scene:
+        description: "Scene class to render (in scene.py)"
+        required: false
+        default: "TestScene"
+      quality:
+        description: "Manim quality flag"
+        required: false
+        default: "-qm"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "renders/**"
+
+permissions:
+  contents: write
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: System dependencies (cairo, pango, ffmpeg, Arabic fonts)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ffmpeg libcairo2-dev libpango1.0-dev pkg-config build-essential \
+            fonts-noto-core
+
+      - name: Install Manim
+        run: |
+          python -m pip install --upgrade pip
+          pip install "manim==0.19.0"
+
+      - name: Render main scene
+        run: |
+          SCENE="${{ github.event.inputs.scene }}"
+          QUALITY="${{ github.event.inputs.quality }}"
+          manim $QUALITY --disable_caching scene.py "${SCENE:-TestScene}"
+
+      - name: Render Arabic scene (informational)
+        continue-on-error: true
+        run: manim -qm --disable_caching scene.py ArabicScene
+
+      - name: Collect renders
+        run: |
+          mkdir -p renders
+          find media/videos -name '*.mp4' -exec cp {} renders/ \;
+          ls -l renders
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: manim-render
+          path: renders/*.mp4
+
+      - name: Commit renders back to the repo
+        run: |
+          git config user.name "manim-render-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add renders
+          git commit -m "render: $(date -u +%Y-%m-%dT%H:%M:%SZ)" || echo "nothing to commit"
+          git push
