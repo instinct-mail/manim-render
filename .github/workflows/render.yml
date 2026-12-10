@@ -47,6 +47,16 @@ jobs:
           find media/videos -name '*.mp4' -not -path '*partial_movie_files*' -exec cp {} renders/ \;
           ls -l renders
 
+      - name: Check the videos are valid
+        run: |
+          for f in renders/*.mp4; do
+            echo "== $f"
+            ffprobe -v error \
+              -show_entries stream=codec_name,width,height,r_frame_rate \
+              -show_entries format=duration,size \
+              -of default=noprint_wrappers=1 "$f"
+          done
+
       - name: Upload render
         uses: actions/upload-artifact@v4
         with:
